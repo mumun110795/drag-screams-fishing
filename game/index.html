@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>DRAG SCREAMS</title>
+<style>body{margin:0;background:#06222e;color:#fff;font-family:Georgia,serif}canvas{display:block;margin:auto;background:linear-gradient(#f7b267,#2a9d8f 55%,#073b4c)}#hud{text-align:center;padding:8px;font-size:18px}</style></head>
+<body><canvas id="c" width="1280" height="720"></canvas><div id="hud"></div>
+<script>
+// DRAG SCREAMS — every run tests your drag. The fight is the game:
+// cast arc -> bite window -> hook timing -> give-and-take against a running fish.
+const SPECIES=[
+["Bluefin Tuna",62,14,"RUN DEEP",1],["Yellowfin Tuna",41,11,"SURGE",0],["Wahoo",28,12,"SURGE",0],
+["Mahi-Mahi",16,9,"SHAKE HEAD",0],["King Mackerel",19,8,"RUN DEEP",0],["Amberjack",24,8,"RUN DEEP",0],
+["Red Snapper",9,10,"SHAKE HEAD",0],["Grouper",22,9,"RUN DEEP",0],["Barracuda",13,7,"SURGE",0],
+["Sailfish",38,16,"SHAKE HEAD",1],["Marlin",74,18,"SURGE",1],["Tarpon",45,12,"SHAKE HEAD",0],
+["Cobia",21,9,"RUN DEEP",0],["Bonito",6,6,"SURGE",0],["Skipjack",8,6,"SURGE",0],
+["Dorado",15,9,"SHAKE HEAD",0],["Trevally",17,8,"RUN DEEP",0],["Permit",12,11,"SHAKE HEAD",0]];
+const RODS=[["Heavy Stand-Up 80lb",900],["Trolling 50lb",650],["Jigging PE6",520],["Popping PE8",580],["Live-Bait 30lb",340],["Spinning 20lb",260]];
+const REELS=[["Two-Speed Lever Drag 50W",1100,42],["Lever Drag 30W",820,34],["Star Drag 40",540,26],["Spinning 14000",610,25],["Spinning 8000",430,18],["Baitcaster 300",310,14]];
+const LURES=[["Live Sardine","tuna"],["Strip Bait","marlin"],["Popping Plug","trevally"],["Metal Jig 200g","amberjack"],["Trolling Skirt","wahoo"],["Circle Hook Rig","snapper"],["Casting Spoon","mackerel"],["Soft Plastic Eel","tarpon"]];
+const SPOTS=["The Drop-Off","Reef Edge","Channel Mouth","Bait Ball","Wreck Mark"];
+const INTENTS={"RUN DEEP":{counter:"GIVE LINE",pull:26},"SURGE":{counter:"GIVE LINE",pull:20},"SHAKE HEAD":{counter:"PUMP ROD",pull:14}};
+let S={phase:"CAST",power:0,dir:1,biteAt:0,hook:0,tension:0,stamina:100,dist:80,drag:6,coins:1200,day:1,log:[],fish:null,intent:"RUN DEEP",next:"SURGE",msg:"Hold SPACE to charge the cast, release to throw the sardine."};
+const cv=document.getElementById('c'),x=cv.getContext('2d'),hud=document.getElementById('hud');
+function pick(){const s=SPECIES[Math.floor(Math.random()*SPECIES.length)];S.fish={name:s[0],kg:Math.round(s[1]*(0.7+Math.random()*0.6)),price:s[2],boss:s[4]};S.intent=s[3];}
+function cast(p){S.phase="WAIT";S.biteAt=performance.now()+900+Math.random()*1600;S.msg="Sardine splashes down "+Math.round(p)+"m out. Watch the line...";}
+function hook(grade){pick();S.phase="FIGHT";S.tension=38;S.stamina=100;S.dist=70;S.hook=grade;S.msg=(grade>0.85?"PERFECT HOOK! ":"Hooked! ")+S.fish.name+" "+S.fish.kg+"kg — it RUNS. Drag screams!";}
+function land(){const bonus=S.drag>=6?1.5:1.2,pay=Math.round(S.fish.kg*S.fish.price*bonus);S.coins+=pay;S.log.push([S.fish.name,S.fish.kg,pay]);S.phase="CAST";S.msg="LANDED! "+S.fish.name+" "+S.fish.kg+"kg × "+S.fish.price+"c × "+bonus+" drag bonus = +"+pay+"c. Cast again.";}
+function lose(why){S.phase="CAST";S.msg=why+" You take 0c. Cast again.";}
+let keys={};
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;
+ if(e.key===' '&&S.phase==="CAST"){S.power=Math.min(100,S.power+4);}
+ if(e.key.toLowerCase()==='b'&&S.phase==="WAIT"){const dt=Math.abs(performance.now()-S.biteAt);dt<260?hook(1-dt/260):lose("Too "+(performance.now()<S.biteAt?"early — bait ripped away.":"late — it spat the circle hook."));}
+ if(e.key.toLowerCase()==='d')S.drag=Math.min(10,S.drag+1);
+ if(e.key.toLowerCase()==='a')S.drag=Math.max(1,S.drag-1);});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0;if(e.key===' '&&S.phase==="CAST"&&S.power>5){cast(S.power);S.power=0;}});
+function tick(){ // the give-and-take: fish pulls, you answer
+ if(S.phase==="WAIT"&&performance.now()>S.biteAt+700)lose("No strike — the sardine is gone.");
+ if(S.phase==="FIGHT"){const it=INTENTS[S.intent];
+  S.tension+=it.pull*0.028*(S.drag/6);
+  if(keys['r']){S.dist-=0.55;S.tension+=0.85;S.stamina-=0.5;}        // REEL: gain line, tension spikes
+  if(keys['g']){S.dist+=0.8;S.tension-=1.6;S.stamina-=0.15;}          // GIVE LINE: survive the run
+  if(keys['p']){S.dist-=0.3;S.tension+=0.3;S.stamina-=0.8;}           // PUMP ROD: lift its head
+  S.stamina-=0.12;S.tension=Math.max(0,S.tension-0.25);
+  if(Math.random()<0.006){S.intent=S.next;S.next=Object.keys(INTENTS)[Math.floor(Math.random()*3)];}
+  if(S.tension>=100)lose("LINE SNAPS at 100% tension!");
+  else if(S.tension<=2&&S.dist>60)lose("Slack line — the hook fell out.");
+  else if(S.dist<=0||S.stamina<=0)land();}
+ draw();requestAnimationFrame(tick);}
+function draw(){x.clearRect(0,0,1280,720);
+ x.fillStyle="#f4a261";x.fillRect(0,0,1280,300);x.fillStyle="#177e89";x.fillRect(0,300,1280,420);
+ x.fillStyle="#fff";x.font="bold 44px Georgia";x.fillText("DRAG SCREAMS",30,60);
+ x.font="24px Georgia";x.fillText("Every run tests your drag — reel and it snaps, slack and it spits the hook.",30,100);
+ // bent rod + line to the fish's mouth
+ x.strokeStyle="#3d2b1f";x.lineWidth=7;x.beginPath();x.moveTo(240,560);x.quadraticCurveTo(430,300,640,240);x.stroke();
+ x.strokeStyle="#fff";x.lineWidth=2;x.beginPath();x.moveTo(640,240);x.quadraticCurveTo(820,300,900,430);x.stroke();
+ x.fillStyle="#0b3c5d";x.beginPath();x.ellipse(960,460,150,48,-0.4,0,7);x.fill(); // tuna body
+ x.fillStyle="#ffd166";x.beginPath();x.moveTo(1090,420);x.lineTo(1170,360);x.lineTo(1160,470);x.closePath();x.fill();
+ x.fillStyle="#fff";x.beginPath();x.arc(855,445,10,0,7);x.fill();
+ x.fillStyle="#e63946";x.fillRect(30,620,420*(S.tension/100),26);
+ x.fillStyle="#fff";x.font="bold 30px Georgia";
+ x.fillText("TENSION "+Math.round(S.tension)+"%   DRAG "+S.drag+"/10   LINE "+Math.max(0,Math.round(S.dist))+"m",30,610);
+ x.font="24px Georgia";x.fillText(S.fish?S.fish.name+" "+S.fish.kg+"kg  NEXT: "+S.intent+" -> "+INTENTS[S.intent].counter+"   THEN: "+S.next:"18 fish · 3 bosses · 6 rods · 6 reels · 8 lures · 5 spots",30,150);
+ hud.textContent=S.msg+"  [SPACE cast · B strike · R reel · G give line · P pump · A/D drag]  Coins "+S.coins+"c · Day "+S.day;}
+tick();
+</script></body></html>
